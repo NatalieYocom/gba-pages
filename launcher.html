@@ -1,66 +1,407 @@
 <!DOCTYPE html>
-<html>
-    <head>
-        <title>GBA Emulator</title>
-        <meta charset="UTF-8">
-            <!--Required Scripts-->
-            <script src="IodineGBA/includes/TypedArrayShim.js"></script>
-            <script src="IodineGBA/core/Cartridge.js"></script>
-            <script src="IodineGBA/core/DMA.js"></script>
-            <script src="IodineGBA/core/Emulator.js"></script>
-            <script src="IodineGBA/core/Graphics.js"></script>
-            <script src="IodineGBA/core/RunLoop.js"></script>
-            <script src="IodineGBA/core/Memory.js"></script>
-            <script src="IodineGBA/core/IRQ.js"></script>
-            <script src="IodineGBA/core/JoyPad.js"></script>
-            <script src="IodineGBA/core/Serial.js"></script>
-            <script src="IodineGBA/core/Sound.js"></script>
-            <script src="IodineGBA/core/Timer.js"></script>
-            <script src="IodineGBA/core/Wait.js"></script>
-            <script src="IodineGBA/core/CPU.js"></script>
-            <script src="IodineGBA/core/Saves.js"></script>
-            <script src="IodineGBA/core/sound/FIFO.js"></script>
-            <script src="IodineGBA/core/sound/Channel1.js"></script>
-            <script src="IodineGBA/core/sound/Channel2.js"></script>
-            <script src="IodineGBA/core/sound/Channel3.js"></script>
-            <script src="IodineGBA/core/sound/Channel4.js"></script>
-            <script src="IodineGBA/core/CPU/ARM.js"></script>
-            <script src="IodineGBA/core/CPU/THUMB.js"></script>
-            <script src="IodineGBA/core/CPU/CPSR.js"></script>
-            <script src="IodineGBA/core/graphics/Renderer.js"></script>
-            <script src="IodineGBA/core/graphics/RendererProxy.js"></script>
-            <script src="IodineGBA/core/graphics/BGTEXT.js"></script>
-            <script src="IodineGBA/core/graphics/BG2FrameBuffer.js"></script>
-            <script src="IodineGBA/core/graphics/BGMatrix.js"></script>
-            <script src="IodineGBA/core/graphics/AffineBG.js"></script>
-            <script src="IodineGBA/core/graphics/ColorEffects.js"></script>
-            <script src="IodineGBA/core/graphics/Mosaic.js"></script>
-            <script src="IodineGBA/core/graphics/OBJ.js"></script>
-            <script src="IodineGBA/core/graphics/OBJWindow.js"></script>
-            <script src="IodineGBA/core/graphics/Window.js"></script>
-            <script src="IodineGBA/core/graphics/Compositor.js"></script>
-            <script src="IodineGBA/core/memory/DMA0.js"></script>
-            <script src="IodineGBA/core/memory/DMA1.js"></script>
-            <script src="IodineGBA/core/memory/DMA2.js"></script>
-            <script src="IodineGBA/core/memory/DMA3.js"></script>
-            <script src="IodineGBA/core/cartridge/SaveDeterminer.js"></script>
-            <script src="IodineGBA/core/cartridge/SRAM.js"></script>
-            <script src="IodineGBA/core/cartridge/FLASH.js"></script>
-            <script src="IodineGBA/core/cartridge/EEPROM.js"></script>
-            <script src="user_scripts/XAudioJS/swfobject.js"></script>
-            <script src="user_scripts/XAudioJS/resampler.js"></script>
-            <script src="user_scripts/XAudioJS/XAudioServer.js"></script>
-            <script src="user_scripts/IodineGBAROMLoadGlueCode.js"></script>
-            <script src="user_scripts/IodineGBAJoyPadGlueCode.js"></script>
-            <script src="user_scripts/IodineGBASavesGlueCode.js"></script>
-            <script src="user_scripts/IodineGBAGraphicsGlueCode.js"></script>
-            <script src="user_scripts/IodineGBAAudioGlueCode.js"></script>
-            <script src="user_scripts/IodineGBACoreGlueCode.js"></script>
-            <script src="user_scripts/base64.js"></script>
-            <link rel="stylesheet" href="user_css/main.css">
-    </head>
-    <body>
-        <canvas id="emulator_target" width="240px" height="160px"></canvas>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GBA Player</title>
+
+    <!-- Required IodineGBAEnhanced Core & Glue Scripts -->
+    <script src="IodineGBA/includes/TypedArrayShim.js"></script>
+    <script src="IodineGBA/core/Cartridge.js"></script>
+    <script src="IodineGBA/core/DMA.js"></script>
+    <script src="IodineGBA/core/Emulator.js"></script>
+    <script src="IodineGBA/core/Graphics.js"></script>
+    <script src="IodineGBA/core/RunLoop.js"></script>
+    <script src="IodineGBA/core/Memory.js"></script>
+    <script src="IodineGBA/core/IRQ.js"></script>
+    <script src="IodineGBA/core/JoyPad.js"></script>
+    <script src="IodineGBA/core/Serial.js"></script>
+    <script src="IodineGBA/core/Sound.js"></script>
+    <script src="IodineGBA/core/Timer.js"></script>
+    <script src="IodineGBA/core/Wait.js"></script>
+    <script src="IodineGBA/core/CPU.js"></script>
+    <script src="IodineGBA/core/Saves.js"></script>
+    <script src="IodineGBA/core/sound/FIFO.js"></script>
+    <script src="IodineGBA/core/sound/Channel1.js"></script>
+    <script src="IodineGBA/core/sound/Channel2.js"></script>
+    <script src="IodineGBA/core/sound/Channel3.js"></script>
+    <script src="IodineGBA/core/sound/Channel4.js"></script>
+    <script src="IodineGBA/core/CPU/ARM.js"></script>
+    <script src="IodineGBA/core/CPU/THUMB.js"></script>
+    <script src="IodineGBA/core/CPU/CPSR.js"></script>
+    <script src="IodineGBA/core/graphics/Renderer.js"></script>
+    <script src="IodineGBA/core/graphics/RendererProxy.js"></script>
+    <script src="IodineGBA/core/graphics/BGTEXT.js"></script>
+    <script src="IodineGBA/core/graphics/BG2FrameBuffer.js"></script>
+    <script src="IodineGBA/core/graphics/BGMatrix.js"></script>
+    <script src="IodineGBA/core/graphics/AffineBG.js"></script>
+    <script src="IodineGBA/core/graphics/ColorEffects.js"></script>
+    <script src="IodineGBA/core/graphics/Mosaic.js"></script>
+    <script src="IodineGBA/core/graphics/OBJ.js"></script>
+    <script src="IodineGBA/core/graphics/OBJWindow.js"></script>
+    <script src="IodineGBA/core/graphics/Window.js"></script>
+    <script src="IodineGBA/core/graphics/Compositor.js"></script>
+    <script src="IodineGBA/core/memory/DMA0.js"></script>
+    <script src="IodineGBA/core/memory/DMA1.js"></script>
+    <script src="IodineGBA/core/memory/DMA2.js"></script>
+    <script src="IodineGBA/core/memory/DMA3.js"></script>
+    <script src="IodineGBA/core/cartridge/SaveDeterminer.js"></script>
+    <script src="IodineGBA/core/cartridge/SRAM.js"></script>
+    <script src="IodineGBA/core/cartridge/FLASH.js"></script>
+    <script src="IodineGBA/core/cartridge/EEPROM.js"></script>
+
+    <!-- Audio & User Glue Scripts -->
+    <script src="user_scripts/XAudioJS/swfobject.js"></script>
+    <script src="user_scripts/XAudioJS/resampler.js"></script>
+    <script src="user_scripts/XAudioJS/XAudioServer.js"></script>
+    <script src="user_scripts/IodineGBAROMLoadGlueCode.js"></script>
+    <script src="user_scripts/IodineGBAJoyPadGlueCode.js"></script>
+    <script src="user_scripts/IodineGBASavesGlueCode.js"></script>
+    <script src="user_scripts/IodineGBAGraphicsGlueCode.js"></script>
+    <script src="user_scripts/IodineGBAAudioGlueCode.js"></script>
+    <script src="user_scripts/IodineGBACoreGlueCode.js"></script>
+    <script src="user_scripts/base64.js"></script>
+
+    <style>
+        :root {
+            --bg: #0c0c0e;
+            --surface: #141417;
+            --surface-hover: #1e1e24;
+            --border: #242429;
+            --text-primary: #f4f4f6;
+            --text-secondary: #8e8e98;
+            --accent: #6e56cf;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text-primary);
+            font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Top Toolbar */
+        .topbar {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 0.65rem 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            flex-shrink: 0;
+            z-index: 10;
+        }
+
+        .left-controls, .right-controls {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .game-label {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-left: 0.5rem;
+        }
+
+        .btn {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            padding: 0.45rem 0.8rem;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            font-weight: 500;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .btn:hover {
+            background: var(--surface-hover);
+            border-color: #3e3e47;
+        }
+
+        .btn-accent {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+        }
+
+        .btn-accent:hover {
+            filter: brightness(1.1);
+            background: var(--accent);
+        }
+
+        /* Viewport & Canvas */
+        .screen-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            padding: 1rem;
+            background: #08080a;
+        }
+
+        #emulator_target {
+            width: 100%;
+            height: 100%;
+            max-width: calc((100vh - 70px) * 1.5);
+            max-height: calc(100vw / 1.5);
+            aspect-ratio: 3 / 2;
+            background: #000;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+        }
+
+        #tempMessage {
+            position: absolute;
+            bottom: 1.5rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(20, 20, 23, 0.9);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            padding: 0.45rem 0.9rem;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+
+        #tempMessage:not(:empty) {
+            opacity: 1;
+        }
+
+        /* Keybinds Modal */
+        dialog {
+            background: var(--surface);
+            color: var(--text-primary);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1.5rem;
+            max-width: 400px;
+            width: 90%;
+            margin: auto;
+        }
+
+        dialog::backdrop {
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(4px);
+        }
+
+        dialog h3 {
+            font-size: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .key-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.5rem 1rem;
+            font-size: 0.85rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .key-grid span:nth-child(odd) {
+            color: var(--text-secondary);
+        }
+
+        .key-grid span:nth-child(even) {
+            text-align: right;
+            font-family: monospace;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+
+    <header class="topbar">
+        <div class="left-controls">
+            <a href="./index.html" class="btn">← Library</a>
+            <span class="game-label" id="gameTitle">Loading...</span>
+        </div>
+
+        <div class="right-controls">
+            <button type="button" class="btn" id="pauseBtn">Pause</button>
+            <button type="button" class="btn" id="muteBtn">Mute</button>
+            <button type="button" class="btn" id="saveStateBtn" title="Save State">Save State</button>
+            <button type="button" class="btn" id="loadStateBtn" title="Load State">Load State</button>
+            <button type="button" class="btn" id="controlsBtn">Controls</button>
+            <button type="button" class="btn btn-accent" id="fullscreenBtn">Fullscreen</button>
+        </div>
+    </header>
+
+    <main class="screen-container" id="screenContainer">
+        <canvas id="emulator_target" width="240" height="160"></canvas>
         <span id="tempMessage"></span>
-    </body>
+    </main>
+
+    <!-- Hidden inputs/selectors that IodineGBA glue scripts may hook into -->
+    <div style="display:none;">
+        <input type="file" id="rom_load">
+        <input type="file" id="bios_load">
+        <select id="saves_menu"></select>
+    </div>
+
+    <dialog id="controlsModal">
+        <h3>Default Keyboard Controls</h3>
+        <div class="key-grid">
+            <span>D-Pad</span><span>Arrow Keys</span>
+            <span>A Button</span><span>X / Z</span>
+            <span>B Button</span><span>Z / X</span>
+            <span>L Trigger</span><span>A</span>
+            <span>R Trigger</span><span>S</span>
+            <span>Start</span><span>Enter</span>
+            <span>Select</span><span>Shift</span>
+            <span>Fast Forward</span><span>Space / ~</span>
+        </div>
+        <button type="button" class="btn btn-accent" style="width:100%;" onclick="document.getElementById('controlsModal').close()">Done</button>
+    </dialog>
+
+    <script>
+        const statusEl = document.getElementById("tempMessage");
+        const titleEl = document.getElementById("gameTitle");
+        const canvas = document.getElementById("emulator_target");
+
+        function showStatus(msg) {
+            statusEl.textContent = msg;
+            clearTimeout(window._statusTimer);
+            window._statusTimer = setTimeout(() => { statusEl.textContent = ""; }, 2500);
+        }
+
+        // Fetch binary helper for BIOS (optional) and ROM
+        function fetchBinary(url) {
+            return fetch(url).then(res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+                return res.arrayBuffer();
+            }).then(buf => new Uint8Array(buf));
+        }
+
+        window.addEventListener("load", async () => {
+            const gameId = decodeURIComponent(window.location.hash.substring(1)).trim();
+
+            if (!gameId) {
+                titleEl.textContent = "No game selected";
+                showStatus("Return to the library and select a game.");
+                return;
+            }
+
+            titleEl.textContent = gameId;
+            document.title = `${gameId} — GBA Player`;
+
+            // Initialize IodineGBAEnhanced instance (uses existing glue code if already initialized)
+            const Iodine = window.Iodine || new GameBoyAdvanceEmulator();
+            window.Iodine = Iodine;
+
+            // Attach graphics & audio if not already bound by IodineGBACoreGlueCode.js
+            if (typeof registerBlitterHandler === "function") {
+                try { registerBlitterHandler(); } catch (e) {}
+            }
+            if (typeof registerAudioHandler === "function") {
+                try { registerAudioHandler(); } catch (e) {}
+            }
+
+            // 1. Try loading gba_bios.bin if present in Binaries/; otherwise rely on IodineGBAEnhanced's built-in fake BIOS
+            try {
+                const biosData = await fetchBinary("./Binaries/gba_bios.bin");
+                Iodine.attachBIOS(biosData);
+            } catch (e) {
+                console.info("No external gba_bios.bin found; using IodineGBAEnhanced built-in BIOS.");
+            }
+
+            // 2. Load the ROM from Binaries/<gameId>.gba
+            try {
+                showStatus(`Loading ${gameId}.gba...`);
+                const romData = await fetchBinary(`./Binaries/${gameId}.gba`);
+                Iodine.attachROM(romData);
+                Iodine.play();
+                showStatus("Game started");
+            } catch (err) {
+                console.error(err);
+                showStatus(`Failed to load Binaries/${gameId}.gba`);
+            }
+        });
+
+        // Toolbar Controls
+        let isPaused = false;
+        document.getElementById("pauseBtn").addEventListener("click", function () {
+            if (!window.Iodine) return;
+            if (isPaused) {
+                window.Iodine.play();
+                this.textContent = "Pause";
+                showStatus("Resumed");
+            } else {
+                window.Iodine.pause();
+                this.textContent = "Resume";
+                showStatus("Paused");
+            }
+            isPaused = !isPaused;
+        });
+
+        let isMuted = false;
+        document.getElementById("muteBtn").addEventListener("click", function () {
+            if (!window.Iodine) return;
+            isMuted = !isMuted;
+            if (isMuted) {
+                window.Iodine.disableAudio();
+                this.textContent = "Unmute";
+                showStatus("Audio muted");
+            } else {
+                window.Iodine.enableAudio();
+                this.textContent = "Mute";
+                showStatus("Audio enabled");
+            }
+        });
+
+        // Save / Load State (IodineGBAEnhanced feature)
+        document.getElementById("saveStateBtn").addEventListener("click", () => {
+            if (window.Iodine && typeof window.Iodine.saveState === "function") {
+                window.Iodine.saveState();
+                showStatus("State saved");
+            } else {
+                showStatus("Save states unavailable in this core build");
+            }
+        });
+
+        document.getElementById("loadStateBtn").addEventListener("click", () => {
+            if (window.Iodine && typeof window.Iodine.loadState === "function") {
+                window.Iodine.loadState();
+                showStatus("State loaded");
+            } else {
+                showStatus("Save states unavailable in this core build");
+            }
+        });
+
+        // Controls Modal
+        document.getElementById("controlsBtn").addEventListener("click", () => {
+            document.getElementById("controlsModal").showModal();
+        });
+
+        // Fullscreen
+        document.getElementById("fullscreenBtn").addEventListener("click", () => {
+            if (!document.fullscreenElement) {
+                canvas.requestFullscreen().catch(() => {});
+            } else {
+                document.exitFullscreen();
+            }
+        });
+    </script>
+</body>
 </html>
