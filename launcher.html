@@ -5,6 +5,77 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GBA</title>
 
+    <!-- On-Screen Error Logger -->
+    <script>
+        (function () {
+            const logQueue = [];
+
+            function writeErrorToScreen(title, detail) {
+                const entry = `[${new Date().toLocaleTimeString()}] ${title}${detail ? "\n" + detail : ""}`;
+                if (!document.body) {
+                    logQueue.push(entry);
+                    return;
+                }
+                let box = document.getElementById("error_overlay");
+                if (!box) {
+                    box = document.createElement("pre");
+                    box.id = "error_overlay";
+                    Object.assign(box.style, {
+                        position: "fixed",
+                        top: "0",
+                        left: "0",
+                        width: "100vw",
+                        maxHeight: "60vh",
+                        overflowY: "auto",
+                        background: "rgba(25, 0, 0, 0.94)",
+                        color: "#ff6b6b",
+                        borderBottom: "2px solid #ff4757",
+                        padding: "12px 16px",
+                        margin: "0",
+                        fontFamily: "monospace",
+                        fontSize: "13px",
+                        lineHeight: "1.45",
+                        whiteSpace: "pre-wrap",
+                        wordBreak: "break-word",
+                        zIndex: "999999"
+                    });
+                    document.body.appendChild(box);
+                }
+                box.textContent += (box.textContent ? "\n\n" : "") + entry;
+            }
+
+            window.writeErrorToScreen = writeErrorToScreen;
+
+            window.addEventListener("DOMContentLoaded", () => {
+                while (logQueue.length > 0) {
+                    writeErrorToScreen(logQueue.shift(), "");
+                }
+            });
+
+            window.addEventListener("error", function (e) {
+                if (e.target && (e.target.tagName === "SCRIPT" || e.target.tagName === "LINK")) {
+                    writeErrorToScreen("SCRIPT FAILED TO LOAD (404 / Path Error)", e.target.src || e.target.href);
+                } else {
+                    const loc = e.filename ? `\nAt: ${e.filename}:${e.lineno}:${e.colno}` : "";
+                    const stack = e.error && e.error.stack ? `\n${e.error.stack}` : "";
+                    writeErrorToScreen("RUNTIME ERROR: " + e.message, loc + stack);
+                }
+            }, true);
+
+            window.addEventListener("unhandledrejection", function (e) {
+                const reason = e.reason instanceof Error ? `${e.reason.message}\n${e.reason.stack}` : String(e.reason);
+                writeErrorToScreen("UNHANDLED PROMISE REJECTION", reason);
+            });
+
+            const origConsoleError = console.error;
+            console.error = function (...args) {
+                origConsoleError.apply(console, args);
+                const msg = args.map(a => (a instanceof Error ? `${a.message}\n${a.stack}` : typeof a === "object" ? JSON.stringify(a) : String(a))).join(" ");
+                writeErrorToScreen("CONSOLE ERROR", msg);
+            };
+        })();
+    </script>
+
     <!-- Exact IodineGBAEnhanced Core Scripts -->
     <script src="IodineGBA/includes/TypedArrayShim.js"></script>
     <script src="IodineGBA/core/Cartridge.js"></script>
@@ -71,6 +142,18 @@
     <script src="user_scripts/XAudioJS/resampler.js"></script>
     <script src="user_scripts/XAudioJS/XAudioServer.js"></script>
 
+    <!-- Force main-thread execution on GitHub Pages BEFORE OG CoreGlueCode.window.onload runs -->
+    <script>
+        if (typeof IodineGUI !== "undefined") {
+            IodineGUI.defaults.toggleOffthreadGraphics = false;
+            IodineGUI.defaults.toggleOffthreadCPU = false;
+            IodineGUI.defaults.skipBoot = true;
+            window.registerIodineHandler = function () {
+                IodineGUI.Iodine = new GameBoyAdvanceEmulator();
+            };
+        }
+    </script>
+
     <style>
         * {
             margin: 0;
@@ -80,7 +163,7 @@
         html, body {
             width: 100%;
             height: 100%;
-            background: #000;
+            background: #000 !important;
             overflow: hidden;
             display: flex;
             align-items: center;
@@ -99,7 +182,7 @@
 <body>
     <canvas class="canvas" id="emulator_target" width="240" height="160"></canvas>
 
-    <!-- Hidden DOM hooks required by unmodified GUIGlueCode.js & CoreGlueCode.js -->
+    <!-- Hidden DOM hooks matching index.html so unmodified GUIGlueCode.js initializes cleanly -->
     <div id="container" style="display:none;" aria-hidden="true">
         <div id="menu" class="paused">
             <ul id="menu_top">
@@ -107,8 +190,32 @@
                 <li id="pause" class="hide"></li>
                 <li id="restart"></li>
                 <li id="fullscreen"></li>
-                <li id="saves_menu"><ul id="saves_menu_container"><li id="existing_saves"><ul id="existing_saves_list"></ul></li></ul></li>
-                <li id="save_state_menu"><ul id="save_state_menu_container"></ul></li>
+                <li>
+                    <ul id="settings">
+                        <li><input type="checkbox" id="skip_boot" checked></li>
+                        <li><input type="checkbox" id="toggleSmoothScaling"></li>
+                        <li><input type="checkbox" id="toggleDynamicSpeed"></li>
+                        <li><input type="checkbox" id="offthread-cpu"></li>
+                        <li><input type="checkbox" id="offthread-gpu"></li>
+                        <li><input type="checkbox" id="sound" checked></li>
+                        <li><input type="range" id="volume" min="0" max="100" value="100"></li>
+                        <li><input type="range" id="speedset" min="1" max="100" value="50"></li>
+                    </ul>
+                </li>
+                <li id="saves_menu">
+                    <ul id="saves_menu_container">
+                        <li><input type="file" id="import"></li>
+                        <li><a href="./" id="export"></a></li>
+                        <li id="existing_saves"><ul id="existing_saves_list"></ul></li>
+                    </ul>
+                </li>
+                <li id="save_state_menu">
+                    <ul id="save_state_menu_container">
+                        <li id="save_states"><ul id="save_states_list"></ul></li>
+                    </ul>
+                </li>
+                <li><input type="file" id="bios_load"></li>
+                <li><input type="file" id="rom_load"></li>
                 <li id="key_a"></li><li id="key_b"></li><li id="key_l"></li><li id="key_r"></li>
                 <li id="key_start"></li><li id="key_select"></li>
                 <li id="key_up"></li><li id="key_down"></li><li id="key_left"></li><li id="key_right"></li>
@@ -118,18 +225,6 @@
                 <li id="key_quicksave"></li><li id="key_quickload"></li>
             </ul>
         </div>
-        <input type="file" id="bios_load">
-        <input type="file" id="rom_load">
-        <input type="file" id="import">
-        <a href="./" id="export"></a>
-        <input type="checkbox" id="skip_boot" checked>
-        <input type="checkbox" id="toggleSmoothScaling">
-        <input type="checkbox" id="toggleDynamicSpeed">
-        <input type="checkbox" id="offthread-cpu">
-        <input type="checkbox" id="offthread-gpu">
-        <input type="checkbox" id="sound" checked>
-        <input type="range" id="volume" min="0" max="100" value="100">
-        <input type="range" id="speedset" min="1" max="100" value="50">
         <span id="speed"></span>
         <span class="message" id="tempMessage"></span>
         <button id="touch-up"></button><button id="touch-down"></button>
@@ -143,13 +238,13 @@
         (function () {
             const gameId = decodeURIComponent(window.location.hash.substring(1)).trim();
             if (!gameId) {
-                window.location.replace("./index.html");
+                writeErrorToScreen("NO GAME SPECIFIED", "URL hash is empty (expected e.g. launcher.html#pokemonemerald).");
                 return;
             }
             document.title = gameId;
 
             function saveAll() {
-                const emu = IodineGUI && IodineGUI.Iodine;
+                const emu = window.IodineGUI && IodineGUI.Iodine;
                 if (!emu || !IodineGUI.isPlaying) return;
                 try {
                     if (typeof exportSave === "function") exportSave();
@@ -171,13 +266,12 @@
                 } catch (e) {}
             }
 
-            // Enable audio & fullscreen on first user keypress or click
             function unlockExperience() {
-                const emu = IodineGUI && IodineGUI.Iodine;
+                const emu = window.IodineGUI && IodineGUI.Iodine;
                 if (emu && typeof emu.enableAudio === "function") {
                     try { emu.enableAudio(); } catch (e) {}
                 }
-                if (IodineGUI && IodineGUI.mixerInput && IodineGUI.mixerInput.mixer && IodineGUI.mixerInput.mixer.audio) {
+                if (window.IodineGUI && IodineGUI.mixerInput && IodineGUI.mixerInput.mixer && IodineGUI.mixerInput.mixer.audio) {
                     const ctx = IodineGUI.mixerInput.mixer.audio.audioContext;
                     if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
                 }
@@ -190,49 +284,45 @@
             window.addEventListener("keydown", unlockExperience);
             window.addEventListener("pointerdown", unlockExperience);
 
-            // Let OG CoreGlueCode.js's window.onload finish first, then fetch and boot the ROM
             window.addEventListener("load", () => {
                 setTimeout(async () => {
-                    // Force main-thread execution on GitHub Pages (which lacks SharedArrayBuffer COOP/COEP headers)
-                    if (!(IodineGUI.Iodine instanceof GameBoyAdvanceEmulator)) {
-                        IodineGUI.Iodine = new GameBoyAdvanceEmulator();
-                        calculateTiming();
-                        registerBlitterHandler();
-                        registerAudioHandler();
-                        registerSaveHandlers();
-                        registerGUIEvents();
-                        registerGUISettings();
-                    }
-
-                    const emu = IodineGUI.Iodine;
-
-                    // Optional external BIOS (falls back to HLE-BIOS.js if absent)
                     try {
-                        const biosRes = await fetch("./Binaries/gba_bios.bin");
-                        if (biosRes.ok) {
-                            emu.attachBIOS(new Uint8Array(await biosRes.arrayBuffer()));
+                        const emu = window.IodineGUI && IodineGUI.Iodine;
+                        if (!emu) {
+                            throw new Error("IodineGUI.Iodine was not initialized.");
                         }
-                    } catch (e) {}
 
-                    // Fetch and start Binaries/<gameId>.gba
-                    const romRes = await fetch(`./Binaries/${gameId}.gba`);
-                    if (!romRes.ok) return;
+                        // Optional external BIOS (falls back to HLE-BIOS.js if absent)
+                        try {
+                            const biosRes = await fetch("./Binaries/gba_bios.bin");
+                            if (biosRes.ok) {
+                                emu.attachBIOS(new Uint8Array(await biosRes.arrayBuffer()));
+                            }
+                        } catch (e) {}
 
-                    emu.attachROM(new Uint8Array(await romRes.arrayBuffer()));
-                    restoreBackupSave(emu);
-                    emu.enableAudio();
-                    if (!IodineGUI.coreTimerID) {
-                        initTimer();
+                        // Fetch and start Binaries/<gameId>.gba
+                        const romRes = await fetch(`./Binaries/${gameId}.gba`);
+                        if (!romRes.ok) {
+                            throw new Error(`HTTP ${romRes.status} (${romRes.statusText}) fetching ./Binaries/${gameId}.gba`);
+                        }
+
+                        emu.attachROM(new Uint8Array(await romRes.arrayBuffer()));
+                        restoreBackupSave(emu);
+                        emu.enableAudio();
+                        if (!IodineGUI.coreTimerID) {
+                            initTimer();
+                        }
+                        emu.play();
+
+                        setInterval(saveAll, 10000);
+                        document.addEventListener("visibilitychange", () => {
+                            if (document.visibilityState === "hidden") saveAll();
+                        });
+                        window.addEventListener("pagehide", saveAll);
+                        window.addEventListener("beforeunload", saveAll);
+                    } catch (err) {
+                        writeErrorToScreen("BOOT ERROR", err.message + (err.stack ? "\n" + err.stack : ""));
                     }
-                    emu.play();
-
-                    // Periodic + tab-close auto-saving
-                    setInterval(saveAll, 10000);
-                    document.addEventListener("visibilitychange", () => {
-                        if (document.visibilityState === "hidden") saveAll();
-                    });
-                    window.addEventListener("pagehide", saveAll);
-                    window.addEventListener("beforeunload", saveAll);
                 }, 100);
             });
         })();
