@@ -161,8 +161,8 @@
             box-sizing: border-box;
         }
         html, body, #main, #container {
-            width: 100%;
-            height: 100%;
+            width: 100vw;
+            height: 100vh;
             background: #000 !important;
             overflow: hidden;
             display: flex;
@@ -170,8 +170,8 @@
             justify-content: center;
         }
         #emulator_target {
-            width: 100vw;
-            height: 100vh;
+            width: 100vw !important;
+            height: 100vh !important;
             object-fit: contain;
             background: #000;
             image-rendering: pixelated;
@@ -180,58 +180,62 @@
     </style>
 </head>
 <body>
-    <canvas class="canvas" id="emulator_target" width="240" height="160"></canvas>
+    <div id="main">
+        <div id="container">
+            <canvas class="canvas" id="emulator_target" width="240" height="160"></canvas>
 
-    <!-- Hidden DOM hooks matching index.html so unmodified GUIGlueCode.js initializes cleanly -->
-    <div style="display:none;" aria-hidden="true">
-        <div id="menu" class="paused">
-            <ul id="menu_top">
-                <li id="play" class="show"></li>
-                <li id="pause" class="hide"></li>
-                <li id="restart"></li>
-                <li id="fullscreen"></li>
-                <li>
-                    <ul id="settings">
-                        <li><input type="checkbox" id="skip_boot" checked></li>
-                        <li><input type="checkbox" id="toggleSmoothScaling"></li>
-                        <li><input type="checkbox" id="toggleDynamicSpeed"></li>
-                        <li><input type="checkbox" id="offthread-cpu"></li>
-                        <li><input type="checkbox" id="offthread-gpu"></li>
-                        <li><input type="checkbox" id="sound" checked></li>
-                        <li><input type="range" id="volume" min="0" max="100" value="100"></li>
-                        <li><input type="range" id="speedset" min="1" max="100" value="50"></li>
+            <!-- Hidden DOM hooks matching index.html so unmodified GUIGlueCode.js initializes cleanly -->
+            <div style="display:none;" aria-hidden="true">
+                <div id="menu" class="paused">
+                    <ul id="menu_top">
+                        <li id="play" class="show"></li>
+                        <li id="pause" class="hide"></li>
+                        <li id="restart"></li>
+                        <li id="fullscreen"></li>
+                        <li>
+                            <ul id="settings">
+                                <li><input type="checkbox" id="skip_boot" checked></li>
+                                <li><input type="checkbox" id="toggleSmoothScaling"></li>
+                                <li><input type="checkbox" id="toggleDynamicSpeed"></li>
+                                <li><input type="checkbox" id="offthread-cpu"></li>
+                                <li><input type="checkbox" id="offthread-gpu"></li>
+                                <li><input type="checkbox" id="sound" checked></li>
+                                <li><input type="range" id="volume" min="0" max="100" value="100"></li>
+                                <li><input type="range" id="speedset" min="1" max="100" value="50"></li>
+                            </ul>
+                        </li>
+                        <li id="saves_menu">
+                            <ul id="saves_menu_container">
+                                <li><input type="file" id="import"></li>
+                                <li><a href="./" id="export"></a></li>
+                                <li id="existing_saves"><ul id="existing_saves_list"></ul></li>
+                            </ul>
+                        </li>
+                        <li id="save_state_menu">
+                            <ul id="save_state_menu_container">
+                                <li id="save_states"><ul id="save_states_list"></ul></li>
+                            </ul>
+                        </li>
+                        <li><input type="file" id="bios_load"></li>
+                        <li><input type="file" id="rom_load"></li>
+                        <li id="key_a"></li><li id="key_b"></li><li id="key_l"></li><li id="key_r"></li>
+                        <li id="key_start"></li><li id="key_select"></li>
+                        <li id="key_up"></li><li id="key_down"></li><li id="key_left"></li><li id="key_right"></li>
+                        <li id="key_volumeup"></li><li id="key_volumedown"></li>
+                        <li id="key_speedup"></li><li id="key_slowdown"></li><li id="key_speedreset"></li>
+                        <li id="key_fullscreen"></li><li id="key_playpause"></li><li id="key_restart"></li>
+                        <li id="key_quicksave"></li><li id="key_quickload"></li>
                     </ul>
-                </li>
-                <li id="saves_menu">
-                    <ul id="saves_menu_container">
-                        <li><input type="file" id="import"></li>
-                        <li><a href="./" id="export"></a></li>
-                        <li id="existing_saves"><ul id="existing_saves_list"></ul></li>
-                    </ul>
-                </li>
-                <li id="save_state_menu">
-                    <ul id="save_state_menu_container">
-                        <li id="save_states"><ul id="save_states_list"></ul></li>
-                    </ul>
-                </li>
-                <li><input type="file" id="bios_load"></li>
-                <li><input type="file" id="rom_load"></li>
-                <li id="key_a"></li><li id="key_b"></li><li id="key_l"></li><li id="key_r"></li>
-                <li id="key_start"></li><li id="key_select"></li>
-                <li id="key_up"></li><li id="key_down"></li><li id="key_left"></li><li id="key_right"></li>
-                <li id="key_volumeup"></li><li id="key_volumedown"></li>
-                <li id="key_speedup"></li><li id="key_slowdown"></li><li id="key_speedreset"></li>
-                <li id="key_fullscreen"></li><li id="key_playpause"></li><li id="key_restart"></li>
-                <li id="key_quicksave"></li><li id="key_quickload"></li>
-            </ul>
+                </div>
+                <span id="speed"></span>
+                <span class="message" id="tempMessage"></span>
+                <button id="touch-up"></button><button id="touch-down"></button>
+                <button id="touch-left"></button><button id="touch-right"></button>
+                <button id="touch-select"></button><button id="touch-start"></button>
+                <button id="touch-a"></button><button id="touch-b"></button>
+                <button id="touch-l"></button><button id="touch-r"></button>
+            </div>
         </div>
-        <span id="speed"></span>
-        <span class="message" id="tempMessage"></span>
-        <button id="touch-up"></button><button id="touch-down"></button>
-        <button id="touch-left"></button><button id="touch-right"></button>
-        <button id="touch-select"></button><button id="touch-start"></button>
-        <button id="touch-a"></button><button id="touch-b"></button>
-        <button id="touch-l"></button><button id="touch-r"></button>
     </div>
 
     <script>
