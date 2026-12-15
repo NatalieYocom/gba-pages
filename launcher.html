@@ -5,6 +5,81 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GBA</title>
 
+    <!-- On-Screen Error Logger (must load BEFORE all other scripts to catch 404s & syntax errors) -->
+    <script>
+        (function () {
+            const logQueue = [];
+
+            function writeErrorToScreen(title, detail) {
+                const entry = `[${new Date().toLocaleTimeString()}] ${title}${detail ? "\n" + detail : ""}`;
+                if (!document.body) {
+                    logQueue.push(entry);
+                    return;
+                }
+                let box = document.getElementById("error_overlay");
+                if (!box) {
+                    box = document.createElement("pre");
+                    box.id = "error_overlay";
+                    Object.assign(box.style, {
+                        position: "fixed",
+                        top: "0",
+                        left: "0",
+                        width: "100vw",
+                        maxHeight: "55vh",
+                        overflowY: "auto",
+                        background: "rgba(25, 0, 0, 0.92)",
+                        color: "#ff6b6b",
+                        borderBottom: "2px solid #ff4757",
+                        padding: "12px 16px",
+                        margin: "0",
+                        fontFamily: "monospace",
+                        fontSize: "13px",
+                        lineHeight: "1.45",
+                        whiteSpace: "pre-wrap",
+                        wordBreak: "break-word",
+                        zIndex: "999999"
+                    });
+                    document.body.appendChild(box);
+                }
+                box.textContent += (box.textContent ? "\n\n" : "") + entry;
+            }
+
+            window.writeErrorToScreen = writeErrorToScreen;
+
+            // Flush any errors that happened before <body> existed
+            window.addEventListener("DOMContentLoaded", () => {
+                while (logQueue.length > 0) {
+                    writeErrorToScreen(logQueue.shift(), "");
+                }
+            });
+
+            // 1. Catch JS runtime errors & failed <script> / resource loads (capture phase = true)
+            window.addEventListener("error", function (e) {
+                if (e.target && (e.target.tagName === "SCRIPT" || e.target.tagName === "LINK")) {
+                    writeErrorToScreen("SCRIPT FAILED TO LOAD (404 / Path Error)", e.target.src || e.target.href);
+                } else {
+                    const loc = e.filename ? `\nAt: ${e.filename}:${e.lineno}:${e.colno}` : "";
+                    const stack = e.error && e.error.stack ? `\n${e.error.stack}` : "";
+                    writeErrorToScreen("RUNTIME ERROR: " + e.message, loc + stack);
+                }
+            }, true);
+
+            // 2. Catch unhandled async/fetch Promise rejections
+            window.addEventListener("unhandledrejection", function (e) {
+                const reason = e.reason instanceof Error ? `${e.reason.message}\n${e.reason.stack}` : String(e.reason);
+                writeErrorToScreen("UNHANDLED PROMISE REJECTION", reason);
+            });
+
+            // 3. Mirror console.error to the screen
+            const origConsoleError = console.error;
+            console.error = function (...args) {
+                origConsoleError.apply(console, args);
+                const msg = args.map(a => (a instanceof Error ? `${a.message}\n${a.stack}` : typeof a === "object" ? JSON.stringify(a) : String(a))).join(" ");
+                writeErrorToScreen("CONSOLE ERROR", msg);
+            };
+        })();
+    </script>
+
     <!-- IodineGBAEnhanced Core -->
     <script src="IodineGBA/includes/TypedArrayShim.js"></script>
     <script src="IodineGBA/core/Cartridge.js"></script>
@@ -118,14 +193,18 @@
         (function () {
             const gameId = decodeURIComponent(window.location.hash.substring(1)).trim();
             if (!gameId) {
-                window.location.replace("./index.html");
+                writeErrorToScreen("NO GAME SPECIFIED", "URL hash is empty (expected e.g. launcher.html#pokemonemerald).");
                 return;
             }
 
             document.title = gameId;
 
+            function getEmulator() {
+                return window.Iodine || (typeof IodineGUI !== "undefined" ? IodineGUI.Iodine : null);
+            }
+
             function saveAll() {
-                const emu = window.Iodine;
+                const emu = getEmulator();
                 if (!emu) return;
                 try {
                     if (typeof emu.exportSave === "function") {
@@ -137,7 +216,9 @@
                     if (typeof emu.saveState === "function") {
                         emu.saveState();
                     }
-                } catch (e) {}
+                } catch (e) {
+                    writeErrorToScreen("AUTO-SAVE ERROR", e.message);
+                }
             }
 
             function restoreBackupSave(emu) {
@@ -146,13 +227,16 @@
                     if (raw && typeof emu.importSave === "function") {
                         emu.importSave(new Uint8Array(JSON.parse(raw)));
                     }
-                } catch (e) {}
+                } catch (e) {
+                    writeErrorToScreen("RESTORE SAVE ERROR", e.message);
+                }
             }
 
             // Unlock audio & enter native fullscreen on first user keypress or click
             function unlockExperience() {
-                if (window.Iodine && typeof window.Iodine.enableAudio === "function") {
-                    try { window.Iodine.enableAudio(); } catch (e) {}
+                const emu = getEmulator();
+                if (emu && typeof emu.enableAudio === "function") {
+                    try { emu.enableAudio(); } catch (e) {}
                 }
                 if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
                     document.documentElement.requestFullscreen().catch(() => {});
@@ -165,26 +249,41 @@
 
             window.addEventListener("load", () => {
                 setTimeout(async () => {
-                    const emu = window.Iodine;
-                    if (!emu) return;
+                    const emu = getEmulator();
+                    if (!emu) {
+                        writeErrorToScreen(
+                            "EMULATOR INSTANCE NOT FOUND",
+                            "Neither window.Iodine nor IodineGUI.Iodine was initialized.\nCheck the 404 script errors above—your user_scripts/ files likely lack the 'IodineGBA' prefix (e.g. CoreGlueCode.js instead of IodineGBACoreGlueCode.js)."
+                        );
+                        return;
+                    }
 
                     // Optional BIOS load (falls back to IodineGBAEnhanced built-in BIOS)
                     try {
                         const biosRes = await fetch("./Binaries/gba_bios.bin");
                         if (biosRes.ok) {
                             emu.attachBIOS(new Uint8Array(await biosRes.arrayBuffer()));
+                        } else {
+                            writeErrorToScreen("NOTICE: BIOS NOT FOUND", `./Binaries/gba_bios.bin returned HTTP ${biosRes.status}. Continuing without external BIOS.`);
                         }
-                    } catch (e) {}
+                    } catch (e) {
+                        writeErrorToScreen("BIOS FETCH ERROR", e.message);
+                    }
 
                     // Fetch and start ROM
                     try {
                         const romRes = await fetch(`./Binaries/${gameId}.gba`);
-                        if (!romRes.ok) throw new Error(`HTTP ${romRes.status}`);
+                        if (!romRes.ok) {
+                            throw new Error(`HTTP ${romRes.status} (${romRes.statusText}) fetching ./Binaries/${gameId}.gba`);
+                        }
                         emu.attachROM(new Uint8Array(await romRes.arrayBuffer()));
                         restoreBackupSave(emu);
+                        if (typeof initTimer === "function") {
+                            initTimer();
+                        }
                         emu.play();
                     } catch (err) {
-                        console.error("Failed to load ROM:", err);
+                        writeErrorToScreen("FAILED TO LOAD ROM", err.message);
                     }
 
                     // Aggressive auto-saving: every 10 seconds, on tab switch/hide, and on page close
@@ -194,7 +293,7 @@
                     });
                     window.addEventListener("pagehide", saveAll);
                     window.addEventListener("beforeunload", saveAll);
-                }, 100);
+                }, 150);
             });
         })();
     </script>
