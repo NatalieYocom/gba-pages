@@ -99,6 +99,23 @@ window.onload = function () {
         document.addEventListener("keyup", keyUp, false);
     }
 
+    // Unlock audio on first user gesture (required by Chrome/Safari autoplay policies)
+    function unlockAudioOnGesture() {
+        try {
+            IodineGUI.Iodine.enableAudio();
+            if (IodineGUI.mixerInput && IodineGUI.mixerInput.mixer && IodineGUI.mixerInput.mixer.audio) {
+                var server = IodineGUI.mixerInput.mixer.audio;
+                if (server.audioContext && server.audioContext.state === "suspended") {
+                    server.audioContext.resume();
+                }
+            }
+        } catch (e) {}
+        document.removeEventListener("keydown", unlockAudioOnGesture);
+        document.removeEventListener("pointerdown", unlockAudioOnGesture);
+    }
+    document.addEventListener("keydown", unlockAudioOnGesture);
+    document.addEventListener("pointerdown", unlockAudioOnGesture);
+
     // Apply default volume & boot settings
     IodineGUI.Iodine.enableAudio();
     if (IodineGUI.mixerInput && typeof IodineGUI.mixerInput.setVolume === "function") {
@@ -122,6 +139,13 @@ window.onload = function () {
 
 async function bootFromHash(gameId) {
     const emu = IodineGUI.Iodine;
+
+    // Bind playStatusCallback so emu.play() never throws when calling this.playStatusCallback(1)
+    if (typeof emu.attachPlayStatusHandler === "function") {
+        emu.attachPlayStatusHandler(function (isPlaying) {
+            IodineGUI.isPlaying = !!isPlaying;
+        });
+    }
 
     // Optional external BIOS (falls back to IodineGBAEnhanced's internal HLE BIOS if absent)
     try {
