@@ -21,8 +21,7 @@
             window._gbaBootInfo = {
                 gameId: "",
                 biosStatus: "pending",
-                romStatus: "pending",
-                framesRendered: 0
+                romStatus: "pending"
             };
 
             function formatArgs(args) {
@@ -46,7 +45,6 @@
             window.writeStatus = (msg, detail) => recordLog("INFO", msg, detail);
             window.writeErrorToScreen = (msg, detail) => {
                 recordLog("ERROR", msg, detail);
-                // Auto-open on critical boot errors so you're never stuck staring at a blank screen
                 if (!window._gbaLogVisible) {
                     window._gbaLogVisible = true;
                     renderLogOverlay();
@@ -71,11 +69,36 @@
                     }
                 }
 
+                let cpuInfo = "no IOCore";
+                try {
+                    const io = emu && (emu.IOCore || emu.core);
+                    if (io && io.cpu) {
+                        const pc = io.cpu.registers ? (io.cpu.registers[15] >>> 0).toString(16).padStart(8, "0") : "?";
+                        const vcount = io.gfxState ? io.gfxState.VCOUNT : (io.gfx ? io.gfx.VCOUNT : "?");
+                        const dispcnt = io.gfxState ? io.gfxState.DISPCNT : (io.gfx ? io.gfx.DISPCNT : "?");
+                        cpuInfo = `PC=0x${pc}, VCOUNT=${vcount}, DISPCNT=0x${Number(dispcnt).toString(16)}, BIOS_OK=${!!io.BIOSFound}, ROM_OK=${!!io.ROMFound}`;
+                    } else if (emu) {
+                        cpuInfo = `emu keys: ${Object.keys(emu).slice(0, 14).join(", ")}`;
+                    }
+                } catch (e) {
+                    cpuInfo = `err: ${e.message}`;
+                }
+
+                let blitterInfo = "no Blitter";
+                try {
+                    const b = window.IodineGUI && IodineGUI.Blitter;
+                    if (b) {
+                        blitterInfo = `canvas=${!!b.canvas}, ctx=${!!b.drawContext}, sw=${b.swizzledFrame ? b.swizzledFrame.length : 0}`;
+                    }
+                } catch (e) {
+                    blitterInfo = `err: ${e.message}`;
+                }
+
                 let audioState = "uninitialized";
                 if (window.IodineGUI && IodineGUI.mixerInput && IodineGUI.mixerInput.mixer) {
                     const srv = IodineGUI.mixerInput.mixer.audio;
                     if (srv) {
-                        audioState = srv.audioContext ? `AudioContext=${srv.audioContext.state}` : "XAudioServer active (no WebAudio ctx)";
+                        audioState = srv.audioContext ? `AudioContext=${srv.audioContext.state}` : "XAudioServer active";
                     }
                 }
 
@@ -88,6 +111,8 @@
                     `Core Instance      : ${emu ? emu.constructor.name : "NULL"}`,
                     `isPlaying          : ${window.IodineGUI ? IodineGUI.isPlaying : "n/a"}`,
                     `coreTimerID        : ${window.IodineGUI ? IodineGUI.coreTimerID : "n/a"}`,
+                    `CPU / IO State     : ${cpuInfo}`,
+                    `Blitter State      : ${blitterInfo}`,
                     `BIOS               : ${window._gbaBootInfo.biosStatus}`,
                     `ROM                : ${window._gbaBootInfo.romStatus}`,
                     `Canvas Output      : ${nonBlackPixels}`,
@@ -136,7 +161,6 @@
                 renderLogOverlay();
             };
 
-            // Toggle overlay when pressing '7' on keyboard
             window.addEventListener("keydown", function (e) {
                 if (e.key === "7" || e.code === "Digit7") {
                     e.preventDefault();
@@ -145,7 +169,6 @@
                 }
             }, true);
 
-            // Capture console logs, warnings, and errors
             const origLog = console.log;
             const origWarn = console.warn;
             const origError = console.error;
@@ -162,7 +185,6 @@
                 recordLog("ERROR", formatArgs(args));
             };
 
-            // Capture script 404s and runtime exceptions
             window.addEventListener("error", function (e) {
                 if (e.target && (e.target.tagName === "SCRIPT" || e.target.tagName === "LINK")) {
                     recordLog("404", "Script failed to load: " + (e.target.src || e.target.href));
@@ -252,7 +274,7 @@
             IodineGUI.defaults.toggleOffthreadGraphics = false;
             IodineGUI.defaults.toggleOffthreadCPU = false;
             IodineGUI.defaults.skipBoot = false;
-            IodineGUI.defaults.keyZonesControl[0] = 0; // Unbind '7' so it toggles the debug log cleanly
+            IodineGUI.defaults.keyZonesControl[0] = 0;
             window.registerIodineHandler = function () {
                 IodineGUI.Iodine = new GameBoyAdvanceEmulator();
             };
@@ -410,10 +432,29 @@
             window.addEventListener("load", () => {
                 setTimeout(async () => {
                     try {
-                        const emu = window.IodineGUI && IodineGUI.Iodine;
+                        let emu = window.IodineGUI && IodineGUI.Iodine;
                         if (!emu) {
                             throw new Error("IodineGUI.Iodine was not initialized.");
                         }
+
+                        // Ensure main-thread core is active and graphics/audio/save handlers are attached
+                        if (!(emu instanceof GameBoyAdvanceEmulator)) {
+                            writeStatus(`Replacing ${emu.constructor.name} with main-thread GameBoyAdvanceEmulator...`);
+                            emu = new GameBoyAdvanceEmulator();
+                            IodineGUI.Iodine = emu;
+                            if (typeof registerBlitterHandler === "function") registerBlitterHandler();
+                            if (typeof registerAudioHandler === "function") registerAudioHandler();
+                            if (typeof registerSaveHandlers === "function") registerSaveHandlers();
+                            if (typeof registerGUIEvents === "function") registerGUIEvents();
+                        }
+
+                        // Explicitly re-bind graphics frame handler to #emulator_target
+                        if (typeof registerBlitterHandler === "function") {
+                            registerBlitterHandler();
+                        } else if (typeof emu.attachGraphicsFrameHandler === "function" && IodineGUI.Blitter) {
+                            emu.attachGraphicsFrameHandler(IodineGUI.Blitter);
+                        }
+
                         writeStatus(`Core ready (${emu.constructor.name})`);
 
                         // Load BIOS at Binaries/gba_bios.bin
@@ -448,10 +489,18 @@
                         emu.attachROM(new Uint8Array(romBuf));
                         restoreBackupSave(emu);
                         emu.enableAudio();
-                        if (!IodineGUI.coreTimerID) {
+
+                        // Trigger #play button so GUIGlueCode runs its exact start sequence
+                        const playBtn = document.getElementById("play");
+                        if (playBtn) playBtn.click();
+
+                        if (!IodineGUI.coreTimerID && typeof initTimer === "function") {
                             initTimer();
                         }
-                        emu.play();
+                        if (!IodineGUI.isPlaying) {
+                            emu.play();
+                        }
+
                         writeStatus(`emu.play() invoked (isPlaying=${IodineGUI.isPlaying}, timerID=${IodineGUI.coreTimerID})`);
 
                         setInterval(saveAll, 10000);
