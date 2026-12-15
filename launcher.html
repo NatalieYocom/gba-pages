@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GBA Player</title>
 
-    <!-- Required IodineGBAEnhanced Core & Glue Scripts -->
+    <!-- IodineGBAEnhanced Core -->
     <script src="IodineGBA/includes/TypedArrayShim.js"></script>
     <script src="IodineGBA/core/Cartridge.js"></script>
     <script src="IodineGBA/core/DMA.js"></script>
@@ -50,7 +50,7 @@
     <script src="IodineGBA/core/cartridge/FLASH.js"></script>
     <script src="IodineGBA/core/cartridge/EEPROM.js"></script>
 
-    <!-- Audio & User Glue Scripts -->
+    <!-- Audio & Glue Scripts -->
     <script src="user_scripts/XAudioJS/swfobject.js"></script>
     <script src="user_scripts/XAudioJS/resampler.js"></script>
     <script src="user_scripts/XAudioJS/XAudioServer.js"></script>
@@ -105,6 +105,7 @@
             display: flex;
             align-items: center;
             gap: 0.5rem;
+            flex-wrap: wrap;
         }
 
         .game-label {
@@ -172,7 +173,7 @@
             bottom: 1.5rem;
             left: 50%;
             transform: translateX(-50%);
-            background: rgba(20, 20, 23, 0.9);
+            background: rgba(20, 20, 23, 0.92);
             border: 1px solid var(--border);
             color: var(--text-primary);
             padding: 0.45rem 0.9rem;
@@ -234,8 +235,12 @@
         </div>
 
         <div class="right-controls">
-            <button type="button" class="btn" id="pauseBtn">Pause</button>
-            <button type="button" class="btn" id="muteBtn">Mute</button>
+            <button type="button" class="btn" id="play">Play</button>
+            <button type="button" class="btn" id="pause">Pause</button>
+            <button type="button" class="btn" id="restart">Restart</button>
+            <button type="button" class="btn" id="sound">Sound: On</button>
+            <button type="button" class="btn" id="save_state">Save State</button>
+            <button type="button" class="btn" id="load_state">Load State</button>
             <button type="button" class="btn" id="controlsBtn">Controls</button>
             <button type="button" class="btn btn-accent" id="fullscreenBtn">Fullscreen</button>
         </div>
@@ -246,63 +251,124 @@
         <span id="tempMessage"></span>
     </main>
 
+    <!-- Hidden DOM hooks expected by IodineGBAEnhanced's user_scripts glue code -->
+    <div style="display:none;" aria-hidden="true">
+        <input type="file" id="rom_load">
+        <input type="file" id="bios_load">
+        <input type="file" id="save_import">
+        <select id="saves_menu"></select>
+        <select id="states_menu"></select>
+        <button id="export_save"></button>
+        <button id="delete_save"></button>
+        <input type="checkbox" id="skip_boot" checked>
+        <input type="checkbox" id="toggleSmoothScaling">
+        <input type="checkbox" id="toggleDynamicSpeed">
+        <input type="checkbox" id="offthread-cpu">
+        <input type="range" id="volume" min="0" max="100" value="100">
+        <input type="range" id="speed" min="1" max="100" value="50">
+    </div>
+
     <dialog id="controlsModal">
-        <h3>Default Keyboard Controls</h3>
+        <h3>Keyboard Controls</h3>
         <div class="key-grid">
             <span>D-Pad</span><span>Arrow Keys</span>
-            <span>A Button</span><span>X / Z</span>
-            <span>B Button</span><span>Z / X</span>
+            <span>A Button</span><span>X</span>
+            <span>B Button</span><span>Z</span>
             <span>L Trigger</span><span>A</span>
             <span>R Trigger</span><span>S</span>
             <span>Start</span><span>Enter</span>
             <span>Select</span><span>Shift</span>
+            <span>Save State</span><span>F5 / Button</span>
+            <span>Load State</span><span>F7 / Button</span>
         </div>
         <button type="button" class="btn btn-accent" style="width:100%;" onclick="document.getElementById('controlsModal').close()">Done</button>
     </dialog>
 
     <script>
-        const gameId = decodeURIComponent(window.location.hash.substring(1)).trim();
-        document.getElementById("gameTitle").textContent = gameId || "GBA Emulator";
-        if (gameId) document.title = `${gameId} — GBA Player`;
+        (function () {
+            const gameId = decodeURIComponent(window.location.hash.substring(1)).trim();
+            const titleEl = document.getElementById("gameTitle");
+            const statusEl = document.getElementById("tempMessage");
 
-        let isPaused = false;
-        document.getElementById("pauseBtn").addEventListener("click", function () {
-            if (!window.Iodine) return;
-            if (isPaused) {
-                window.Iodine.play();
-                this.textContent = "Pause";
-            } else {
-                window.Iodine.pause();
-                this.textContent = "Resume";
+            function notify(msg) {
+                statusEl.textContent = msg;
+                clearTimeout(window._msgTimeout);
+                window._msgTimeout = setTimeout(() => { statusEl.textContent = ""; }, 3000);
             }
-            isPaused = !isPaused;
-        });
 
-        let isMuted = false;
-        document.getElementById("muteBtn").addEventListener("click", function () {
-            if (!window.Iodine) return;
-            isMuted = !isMuted;
-            if (isMuted) {
-                window.Iodine.disableAudio();
-                this.textContent = "Unmute";
-            } else {
-                window.Iodine.enableAudio();
-                this.textContent = "Mute";
+            if (!gameId) {
+                titleEl.textContent = "No game selected";
+                notify("Return to the library to choose a game.");
+                return;
             }
-        });
 
-        document.getElementById("controlsBtn").addEventListener("click", () => {
-            document.getElementById("controlsModal").showModal();
-        });
+            titleEl.textContent = gameId;
+            document.title = `${gameId} — GBA Player`;
 
-        document.getElementById("fullscreenBtn").addEventListener("click", () => {
-            const canvas = document.getElementById("emulator_target");
-            if (!document.fullscreenElement) {
-                canvas.requestFullscreen().catch(() => {});
-            } else {
-                document.exitFullscreen();
-            }
-        });
+            // Wait for IodineGBAEnhanced's glue scripts to finish creating window.Iodine
+            window.addEventListener("load", async () => {
+                // Give IodineGBACoreGlueCode's own load listener a tick to finish setup
+                setTimeout(async () => {
+                    const emu = window.Iodine;
+                    if (!emu) {
+                        notify("Error: Emulator core failed to initialize.");
+                        return;
+                    }
+
+                    // Load BIOS if present in Binaries/, otherwise IodineGBAEnhanced uses its built-in fake BIOS
+                    try {
+                        const biosRes = await fetch("./Binaries/gba_bios.bin");
+                        if (biosRes.ok) {
+                            const biosBuf = await biosRes.arrayBuffer();
+                            emu.attachBIOS(new Uint8Array(biosBuf));
+                        }
+                    } catch (e) {}
+
+                    // Fetch and boot Binaries/<gameId>.gba
+                    try {
+                        notify(`Loading ${gameId}.gba...`);
+                        const romRes = await fetch(`./Binaries/${gameId}.gba`);
+                        if (!romRes.ok) throw new Error(`HTTP ${romRes.status}`);
+                        const romBuf = await romRes.arrayBuffer();
+                        emu.attachROM(new Uint8Array(romBuf));
+                        emu.play();
+                        notify("");
+                    } catch (err) {
+                        console.error("ROM Load Error:", err);
+                        notify(`Could not load Binaries/${gameId}.gba`);
+                    }
+                }, 100);
+            });
+
+            // Sound toggle fallback
+            const soundBtn = document.getElementById("sound");
+            let muted = false;
+            soundBtn.addEventListener("click", () => {
+                if (!window.Iodine) return;
+                muted = !muted;
+                if (muted) {
+                    window.Iodine.disableAudio();
+                    soundBtn.textContent = "Sound: Off";
+                } else {
+                    window.Iodine.enableAudio();
+                    soundBtn.textContent = "Sound: On";
+                }
+            });
+
+            // Controls modal & Fullscreen
+            document.getElementById("controlsBtn").addEventListener("click", () => {
+                document.getElementById("controlsModal").showModal();
+            });
+
+            document.getElementById("fullscreenBtn").addEventListener("click", () => {
+                const canvas = document.getElementById("emulator_target");
+                if (!document.fullscreenElement) {
+                    canvas.requestFullscreen().catch(() => {});
+                } else {
+                    document.exitFullscreen();
+                }
+            });
+        })();
     </script>
 </body>
 </html>
