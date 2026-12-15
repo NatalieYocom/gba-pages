@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GBA</title>
 
-    <!-- On-Screen Error Logger (must load BEFORE all other scripts to catch 404s & syntax errors) -->
+    <!-- On-Screen Error Logger (must load BEFORE all other scripts to catch errors) -->
     <script>
         (function () {
             const logQueue = [];
@@ -46,14 +46,12 @@
 
             window.writeErrorToScreen = writeErrorToScreen;
 
-            // Flush any errors that happened before <body> existed
             window.addEventListener("DOMContentLoaded", () => {
                 while (logQueue.length > 0) {
                     writeErrorToScreen(logQueue.shift(), "");
                 }
             });
 
-            // 1. Catch JS runtime errors & failed <script> / resource loads (capture phase = true)
             window.addEventListener("error", function (e) {
                 if (e.target && (e.target.tagName === "SCRIPT" || e.target.tagName === "LINK")) {
                     writeErrorToScreen("SCRIPT FAILED TO LOAD (404 / Path Error)", e.target.src || e.target.href);
@@ -64,13 +62,11 @@
                 }
             }, true);
 
-            // 2. Catch unhandled async/fetch Promise rejections
             window.addEventListener("unhandledrejection", function (e) {
                 const reason = e.reason instanceof Error ? `${e.reason.message}\n${e.reason.stack}` : String(e.reason);
                 writeErrorToScreen("UNHANDLED PROMISE REJECTION", reason);
             });
 
-            // 3. Mirror console.error to the screen
             const origConsoleError = console.error;
             console.error = function (...args) {
                 origConsoleError.apply(console, args);
@@ -80,7 +76,7 @@
         })();
     </script>
 
-    <!-- IodineGBAEnhanced Core -->
+    <!-- Exact IodineGBAEnhanced Core Scripts -->
     <script src="IodineGBA/includes/TypedArrayShim.js"></script>
     <script src="IodineGBA/core/Cartridge.js"></script>
     <script src="IodineGBA/core/DMA.js"></script>
@@ -96,6 +92,7 @@
     <script src="IodineGBA/core/Wait.js"></script>
     <script src="IodineGBA/core/CPU.js"></script>
     <script src="IodineGBA/core/Saves.js"></script>
+    <script src="IodineGBA/core/SaveState.js"></script>
     <script src="IodineGBA/core/sound/FIFO.js"></script>
     <script src="IodineGBA/core/sound/Channel1.js"></script>
     <script src="IodineGBA/core/sound/Channel2.js"></script>
@@ -104,7 +101,10 @@
     <script src="IodineGBA/core/CPU/ARM.js"></script>
     <script src="IodineGBA/core/CPU/THUMB.js"></script>
     <script src="IodineGBA/core/CPU/CPSR.js"></script>
+    <script src="IodineGBA/core/CPU/SWI.js"></script>
+    <script src="IodineGBA/core/HLE-BIOS.js"></script>
     <script src="IodineGBA/core/graphics/Renderer.js"></script>
+    <script src="IodineGBA/core/graphics/RendererShim.js"></script>
     <script src="IodineGBA/core/graphics/RendererProxy.js"></script>
     <script src="IodineGBA/core/graphics/BGTEXT.js"></script>
     <script src="IodineGBA/core/graphics/BG2FrameBuffer.js"></script>
@@ -124,18 +124,23 @@
     <script src="IodineGBA/core/cartridge/SRAM.js"></script>
     <script src="IodineGBA/core/cartridge/FLASH.js"></script>
     <script src="IodineGBA/core/cartridge/EEPROM.js"></script>
+    <script src="IodineGBA/core/cartridge/GPIO.js"></script>
+    <script src="IodineGBA/core/cartridge/RTC.js"></script>
 
-    <!-- Audio & Glue Scripts -->
+    <!-- Exact IodineGBAEnhanced User Glue Scripts -->
+    <script src="user_scripts/AudioGlueCode.js"></script>
+    <script src="user_scripts/base64.js"></script>
+    <script src="user_scripts/CoreGlueCode.js"></script>
+    <script src="user_scripts/GfxGlueCode.js"></script>
+    <script src="user_scripts/GUIGlueCode.js"></script>
+    <script src="user_scripts/JoyPadGlueCode.js"></script>
+    <script src="user_scripts/ROMLoadGlueCode.js"></script>
+    <script src="user_scripts/SavesGlueCode.js"></script>
+    <script src="user_scripts/WorkerGfxGlueCode.js"></script>
+    <script src="user_scripts/WorkerGlueCode.js"></script>
     <script src="user_scripts/XAudioJS/swfobject.js"></script>
     <script src="user_scripts/XAudioJS/resampler.js"></script>
     <script src="user_scripts/XAudioJS/XAudioServer.js"></script>
-    <script src="user_scripts/IodineGBAROMLoadGlueCode.js"></script>
-    <script src="user_scripts/IodineGBAJoyPadGlueCode.js"></script>
-    <script src="user_scripts/IodineGBASavesGlueCode.js"></script>
-    <script src="user_scripts/IodineGBAGraphicsGlueCode.js"></script>
-    <script src="user_scripts/IodineGBAAudioGlueCode.js"></script>
-    <script src="user_scripts/IodineGBACoreGlueCode.js"></script>
-    <script src="user_scripts/base64.js"></script>
 
     <style>
         * {
@@ -163,30 +168,46 @@
     </style>
 </head>
 <body>
-    <canvas id="emulator_target" width="240" height="160"></canvas>
+    <canvas class="canvas" id="emulator_target" width="240" height="160"></canvas>
 
-    <!-- Silent DOM hooks required so IodineGBAEnhanced glue scripts initialize without errors -->
-    <div style="display:none;" aria-hidden="true">
-        <span id="tempMessage"></span>
-        <button id="play"></button>
-        <button id="pause"></button>
-        <button id="restart"></button>
-        <button id="sound"></button>
-        <button id="save_state"></button>
-        <button id="load_state"></button>
-        <button id="export_save"></button>
-        <button id="delete_save"></button>
-        <input type="file" id="rom_load">
+    <!-- Hidden DOM hooks matching IodineGBAEnhanced's exact IDs so GUIGlueCode initializes cleanly -->
+    <div id="container" style="display:none;" aria-hidden="true">
+        <div id="menu" class="paused">
+            <ul id="menu_top">
+                <li id="play" class="show"></li>
+                <li id="pause" class="hide"></li>
+                <li id="restart"></li>
+                <li id="fullscreen"></li>
+                <li id="saves_menu"><ul id="saves_menu_container"><li id="existing_saves"><ul id="existing_saves_list"></ul></li></ul></li>
+                <li id="save_state_menu"><ul id="save_state_menu_container"></ul></li>
+                <li id="key_a"></li><li id="key_b"></li><li id="key_l"></li><li id="key_r"></li>
+                <li id="key_start"></li><li id="key_select"></li>
+                <li id="key_up"></li><li id="key_down"></li><li id="key_left"></li><li id="key_right"></li>
+                <li id="key_volumeup"></li><li id="key_volumedown"></li>
+                <li id="key_speedup"></li><li id="key_slowdown"></li><li id="key_speedreset"></li>
+                <li id="key_fullscreen"></li><li id="key_playpause"></li><li id="key_restart"></li>
+                <li id="key_quicksave"></li><li id="key_quickload"></li>
+            </ul>
+        </div>
         <input type="file" id="bios_load">
-        <input type="file" id="save_import">
-        <select id="saves_menu"></select>
-        <select id="states_menu"></select>
-        <input type="checkbox" id="skip_boot" checked>
+        <input type="file" id="rom_load">
+        <input type="file" id="import">
+        <a href="./" id="export"></a>
+        <input type="checkbox" id="skip_boot">
         <input type="checkbox" id="toggleSmoothScaling">
         <input type="checkbox" id="toggleDynamicSpeed">
         <input type="checkbox" id="offthread-cpu">
+        <input type="checkbox" id="offthread-gpu">
+        <input type="checkbox" id="sound" checked>
         <input type="range" id="volume" min="0" max="100" value="100">
-        <input type="range" id="speed" min="1" max="100" value="50">
+        <input type="range" id="speedset" min="1" max="100" value="50">
+        <span id="speed"></span>
+        <span class="message" id="tempMessage"></span>
+        <button id="touch-up"></button><button id="touch-down"></button>
+        <button id="touch-left"></button><button id="touch-right"></button>
+        <button id="touch-select"></button><button id="touch-start"></button>
+        <button id="touch-a"></button><button id="touch-b"></button>
+        <button id="touch-l"></button><button id="touch-r"></button>
     </div>
 
     <script>
@@ -207,14 +228,14 @@
                 const emu = getEmulator();
                 if (!emu) return;
                 try {
+                    if (typeof exportSave === "function") {
+                        exportSave();
+                    }
                     if (typeof emu.exportSave === "function") {
                         const saveData = emu.exportSave();
-                        if (saveData) {
+                        if (saveData && saveData.length > 0) {
                             localStorage.setItem(`gba_sram_${gameId}`, JSON.stringify(Array.from(saveData)));
                         }
-                    }
-                    if (typeof emu.saveState === "function") {
-                        emu.saveState();
                     }
                 } catch (e) {
                     writeErrorToScreen("AUTO-SAVE ERROR", e.message);
@@ -232,7 +253,6 @@
                 }
             }
 
-            // Unlock audio & enter native fullscreen on first user keypress or click
             function unlockExperience() {
                 const emu = getEmulator();
                 if (emu && typeof emu.enableAudio === "function") {
@@ -251,42 +271,52 @@
                 setTimeout(async () => {
                     const emu = getEmulator();
                     if (!emu) {
-                        writeErrorToScreen(
-                            "EMULATOR INSTANCE NOT FOUND",
-                            "Neither window.Iodine nor IodineGUI.Iodine was initialized.\nCheck the 404 script errors above—your user_scripts/ files likely lack the 'IodineGBA' prefix (e.g. CoreGlueCode.js instead of IodineGBACoreGlueCode.js)."
-                        );
+                        writeErrorToScreen("EMULATOR INSTANCE NOT FOUND", "IodineGUI.Iodine was not initialized.");
                         return;
                     }
 
-                    // Optional BIOS load (falls back to IodineGBAEnhanced built-in BIOS)
+                    // Force main-thread execution on GitHub Pages (which lacks SharedArrayBuffer COOP/COEP headers)
+                    if (typeof IodineGUI !== "undefined" && !(emu instanceof GameBoyAdvanceEmulator)) {
+                        try {
+                            IodineGUI.Iodine = new GameBoyAdvanceEmulator();
+                            if (typeof calculateTiming === "function") calculateTiming();
+                            if (typeof registerBlitterHandler === "function") registerBlitterHandler();
+                            if (typeof registerAudioHandler === "function") registerAudioHandler();
+                            if (typeof registerSaveHandlers === "function") registerSaveHandlers();
+                        } catch (e) {
+                            writeErrorToScreen("CORE FALLBACK ERROR", e.message);
+                        }
+                    }
+
+                    const activeEmu = getEmulator();
+
+                    // Optional external BIOS (IodineGBAEnhanced includes HLE-BIOS.js so external BIOS is optional)
                     try {
                         const biosRes = await fetch("./Binaries/gba_bios.bin");
                         if (biosRes.ok) {
-                            emu.attachBIOS(new Uint8Array(await biosRes.arrayBuffer()));
-                        } else {
-                            writeErrorToScreen("NOTICE: BIOS NOT FOUND", `./Binaries/gba_bios.bin returned HTTP ${biosRes.status}. Continuing without external BIOS.`);
+                            activeEmu.attachBIOS(new Uint8Array(await biosRes.arrayBuffer()));
                         }
-                    } catch (e) {
-                        writeErrorToScreen("BIOS FETCH ERROR", e.message);
-                    }
+                    } catch (e) {}
 
-                    // Fetch and start ROM
+                    // Fetch and boot Binaries/<gameId>.gba
                     try {
                         const romRes = await fetch(`./Binaries/${gameId}.gba`);
                         if (!romRes.ok) {
                             throw new Error(`HTTP ${romRes.status} (${romRes.statusText}) fetching ./Binaries/${gameId}.gba`);
                         }
-                        emu.attachROM(new Uint8Array(await romRes.arrayBuffer()));
-                        restoreBackupSave(emu);
-                        if (typeof initTimer === "function") {
+                        activeEmu.attachROM(new Uint8Array(await romRes.arrayBuffer()));
+                        restoreBackupSave(activeEmu);
+                        if (typeof initTimer === "function" && (!IodineGUI || !IodineGUI.coreTimerID)) {
                             initTimer();
                         }
-                        emu.play();
+                        activeEmu.play();
+                        if (typeof IodineGUI !== "undefined") {
+                            IodineGUI.isPlaying = true;
+                        }
                     } catch (err) {
                         writeErrorToScreen("FAILED TO LOAD ROM", err.message);
                     }
 
-                    // Aggressive auto-saving: every 10 seconds, on tab switch/hide, and on page close
                     setInterval(saveAll, 10000);
                     document.addEventListener("visibilitychange", () => {
                         if (document.visibilityState === "hidden") saveAll();
