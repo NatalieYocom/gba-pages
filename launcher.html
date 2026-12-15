@@ -89,7 +89,6 @@
             overflow: hidden;
         }
 
-        /* Top Toolbar */
         .topbar {
             background: var(--surface);
             border-bottom: 1px solid var(--border);
@@ -144,7 +143,6 @@
             background: var(--accent);
         }
 
-        /* Viewport & Canvas */
         .screen-container {
             flex: 1;
             display: flex;
@@ -181,15 +179,12 @@
             border-radius: 6px;
             font-size: 0.82rem;
             pointer-events: none;
-            opacity: 0;
-            transition: opacity 0.2s ease;
         }
 
-        #tempMessage:not(:empty) {
-            opacity: 1;
+        #tempMessage:empty {
+            display: none;
         }
 
-        /* Keybinds Modal */
         dialog {
             background: var(--surface);
             color: var(--text-primary);
@@ -241,24 +236,15 @@
         <div class="right-controls">
             <button type="button" class="btn" id="pauseBtn">Pause</button>
             <button type="button" class="btn" id="muteBtn">Mute</button>
-            <button type="button" class="btn" id="saveStateBtn" title="Save State">Save State</button>
-            <button type="button" class="btn" id="loadStateBtn" title="Load State">Load State</button>
             <button type="button" class="btn" id="controlsBtn">Controls</button>
             <button type="button" class="btn btn-accent" id="fullscreenBtn">Fullscreen</button>
         </div>
     </header>
 
-    <main class="screen-container" id="screenContainer">
-        <canvas id="emulator_target" width="240" height="160"></canvas>
+    <main class="screen-container">
+        <canvas id="emulator_target" width="240px" height="160px"></canvas>
         <span id="tempMessage"></span>
     </main>
-
-    <!-- Hidden inputs/selectors that IodineGBA glue scripts may hook into -->
-    <div style="display:none;">
-        <input type="file" id="rom_load">
-        <input type="file" id="bios_load">
-        <select id="saves_menu"></select>
-    </div>
 
     <dialog id="controlsModal">
         <h3>Default Keyboard Controls</h3>
@@ -270,87 +256,24 @@
             <span>R Trigger</span><span>S</span>
             <span>Start</span><span>Enter</span>
             <span>Select</span><span>Shift</span>
-            <span>Fast Forward</span><span>Space / ~</span>
         </div>
         <button type="button" class="btn btn-accent" style="width:100%;" onclick="document.getElementById('controlsModal').close()">Done</button>
     </dialog>
 
     <script>
-        const statusEl = document.getElementById("tempMessage");
-        const titleEl = document.getElementById("gameTitle");
-        const canvas = document.getElementById("emulator_target");
+        const gameId = decodeURIComponent(window.location.hash.substring(1)).trim();
+        document.getElementById("gameTitle").textContent = gameId || "GBA Emulator";
+        if (gameId) document.title = `${gameId} — GBA Player`;
 
-        function showStatus(msg) {
-            statusEl.textContent = msg;
-            clearTimeout(window._statusTimer);
-            window._statusTimer = setTimeout(() => { statusEl.textContent = ""; }, 2500);
-        }
-
-        // Fetch binary helper for BIOS (optional) and ROM
-        function fetchBinary(url) {
-            return fetch(url).then(res => {
-                if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-                return res.arrayBuffer();
-            }).then(buf => new Uint8Array(buf));
-        }
-
-        window.addEventListener("load", async () => {
-            const gameId = decodeURIComponent(window.location.hash.substring(1)).trim();
-
-            if (!gameId) {
-                titleEl.textContent = "No game selected";
-                showStatus("Return to the library and select a game.");
-                return;
-            }
-
-            titleEl.textContent = gameId;
-            document.title = `${gameId} — GBA Player`;
-
-            // Initialize IodineGBAEnhanced instance (uses existing glue code if already initialized)
-            const Iodine = window.Iodine || new GameBoyAdvanceEmulator();
-            window.Iodine = Iodine;
-
-            // Attach graphics & audio if not already bound by IodineGBACoreGlueCode.js
-            if (typeof registerBlitterHandler === "function") {
-                try { registerBlitterHandler(); } catch (e) {}
-            }
-            if (typeof registerAudioHandler === "function") {
-                try { registerAudioHandler(); } catch (e) {}
-            }
-
-            // 1. Try loading gba_bios.bin if present in Binaries/; otherwise rely on IodineGBAEnhanced's built-in fake BIOS
-            try {
-                const biosData = await fetchBinary("./Binaries/gba_bios.bin");
-                Iodine.attachBIOS(biosData);
-            } catch (e) {
-                console.info("No external gba_bios.bin found; using IodineGBAEnhanced built-in BIOS.");
-            }
-
-            // 2. Load the ROM from Binaries/<gameId>.gba
-            try {
-                showStatus(`Loading ${gameId}.gba...`);
-                const romData = await fetchBinary(`./Binaries/${gameId}.gba`);
-                Iodine.attachROM(romData);
-                Iodine.play();
-                showStatus("Game started");
-            } catch (err) {
-                console.error(err);
-                showStatus(`Failed to load Binaries/${gameId}.gba`);
-            }
-        });
-
-        // Toolbar Controls
         let isPaused = false;
         document.getElementById("pauseBtn").addEventListener("click", function () {
             if (!window.Iodine) return;
             if (isPaused) {
                 window.Iodine.play();
                 this.textContent = "Pause";
-                showStatus("Resumed");
             } else {
                 window.Iodine.pause();
                 this.textContent = "Resume";
-                showStatus("Paused");
             }
             isPaused = !isPaused;
         });
@@ -362,40 +285,18 @@
             if (isMuted) {
                 window.Iodine.disableAudio();
                 this.textContent = "Unmute";
-                showStatus("Audio muted");
             } else {
                 window.Iodine.enableAudio();
                 this.textContent = "Mute";
-                showStatus("Audio enabled");
             }
         });
 
-        // Save / Load State (IodineGBAEnhanced feature)
-        document.getElementById("saveStateBtn").addEventListener("click", () => {
-            if (window.Iodine && typeof window.Iodine.saveState === "function") {
-                window.Iodine.saveState();
-                showStatus("State saved");
-            } else {
-                showStatus("Save states unavailable in this core build");
-            }
-        });
-
-        document.getElementById("loadStateBtn").addEventListener("click", () => {
-            if (window.Iodine && typeof window.Iodine.loadState === "function") {
-                window.Iodine.loadState();
-                showStatus("State loaded");
-            } else {
-                showStatus("Save states unavailable in this core build");
-            }
-        });
-
-        // Controls Modal
         document.getElementById("controlsBtn").addEventListener("click", () => {
             document.getElementById("controlsModal").showModal();
         });
 
-        // Fullscreen
         document.getElementById("fullscreenBtn").addEventListener("click", () => {
+            const canvas = document.getElementById("emulator_target");
             if (!document.fullscreenElement) {
                 canvas.requestFullscreen().catch(() => {});
             } else {
