@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GBA</title>
 
-    <!-- On-Screen Error Logger (must load BEFORE all other scripts to catch errors) -->
+    <!-- On-Screen Error Logger -->
     <script>
         (function () {
             const logQueue = [];
@@ -253,6 +253,7 @@
                 }
             }
 
+            // Enable emulator audio & enter fullscreen on first user gesture
             function unlockExperience() {
                 const emu = getEmulator();
                 if (emu && typeof emu.enableAudio === "function") {
@@ -290,7 +291,16 @@
 
                     const activeEmu = getEmulator();
 
-                    // Optional external BIOS (IodineGBAEnhanced includes HLE-BIOS.js so external BIOS is optional)
+                    // Ensure playStatusCallback is always bound so play() never throws null
+                    if (typeof activeEmu.attachPlayStatusHandler === "function") {
+                        activeEmu.attachPlayStatusHandler(function (isPlaying) {
+                            if (typeof IodineGUI !== "undefined") {
+                                IodineGUI.isPlaying = !!isPlaying;
+                            }
+                        });
+                    }
+
+                    // Optional external BIOS (falls back to HLE-BIOS.js if absent)
                     try {
                         const biosRes = await fetch("./Binaries/gba_bios.bin");
                         if (biosRes.ok) {
@@ -306,13 +316,11 @@
                         }
                         activeEmu.attachROM(new Uint8Array(await romRes.arrayBuffer()));
                         restoreBackupSave(activeEmu);
+                        activeEmu.enableAudio();
                         if (typeof initTimer === "function" && (!IodineGUI || !IodineGUI.coreTimerID)) {
                             initTimer();
                         }
                         activeEmu.play();
-                        if (typeof IodineGUI !== "undefined") {
-                            IodineGUI.isPlaying = true;
-                        }
                     } catch (err) {
                         writeErrorToScreen("FAILED TO LOAD ROM", err.message);
                     }
