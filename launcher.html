@@ -74,24 +74,10 @@
                     const io = emu && (emu.IOCore || emu.core);
                     if (io && io.cpu) {
                         const pc = io.cpu.registers ? (io.cpu.registers[15] >>> 0).toString(16).padStart(8, "0") : "?";
-                        const vcount = io.gfxState ? io.gfxState.VCOUNT : (io.gfx ? io.gfx.VCOUNT : "?");
-                        const dispcnt = io.gfxState ? io.gfxState.DISPCNT : (io.gfx ? io.gfx.DISPCNT : "?");
-                        cpuInfo = `PC=0x${pc}, VCOUNT=${vcount}, DISPCNT=0x${Number(dispcnt).toString(16)}, BIOS_OK=${!!io.BIOSFound}, ROM_OK=${!!io.ROMFound}`;
-                    } else if (emu) {
-                        cpuInfo = `emu keys: ${Object.keys(emu).slice(0, 14).join(", ")}`;
+                        cpuInfo = `PC=0x${pc}, BIOS_OK=${!!io.BIOSFound}, ROM_OK=${!!io.ROMFound}`;
                     }
                 } catch (e) {
                     cpuInfo = `err: ${e.message}`;
-                }
-
-                let blitterInfo = "no Blitter";
-                try {
-                    const b = window.IodineGUI && IodineGUI.Blitter;
-                    if (b) {
-                        blitterInfo = `canvas=${!!b.canvas}, ctx=${!!b.drawContext}, sw=${b.swizzledFrame ? b.swizzledFrame.length : 0}`;
-                    }
-                } catch (e) {
-                    blitterInfo = `err: ${e.message}`;
                 }
 
                 let audioState = "uninitialized";
@@ -112,7 +98,6 @@
                     `isPlaying          : ${window.IodineGUI ? IodineGUI.isPlaying : "n/a"}`,
                     `coreTimerID        : ${window.IodineGUI ? IodineGUI.coreTimerID : "n/a"}`,
                     `CPU / IO State     : ${cpuInfo}`,
-                    `Blitter State      : ${blitterInfo}`,
                     `BIOS               : ${window._gbaBootInfo.biosStatus}`,
                     `ROM                : ${window._gbaBootInfo.romStatus}`,
                     `Canvas Output      : ${nonBlackPixels}`,
@@ -292,17 +277,25 @@
             height: 100vh !important;
             background: #000 !important;
             overflow: hidden !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
+            position: relative !important;
+            display: block !important;
         }
         #emulator_target {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
             width: 100vw !important;
             height: 100vh !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            transform: none !important;
             object-fit: contain !important;
             background: #000 !important;
             image-rendering: pixelated;
             image-rendering: crisp-edges;
+            z-index: 1 !important;
         }
     </style>
 </head>
@@ -432,27 +425,9 @@
             window.addEventListener("load", () => {
                 setTimeout(async () => {
                     try {
-                        let emu = window.IodineGUI && IodineGUI.Iodine;
+                        const emu = window.IodineGUI && IodineGUI.Iodine;
                         if (!emu) {
                             throw new Error("IodineGUI.Iodine was not initialized.");
-                        }
-
-                        // Ensure main-thread core is active and graphics/audio/save handlers are attached
-                        if (!(emu instanceof GameBoyAdvanceEmulator)) {
-                            writeStatus(`Replacing ${emu.constructor.name} with main-thread GameBoyAdvanceEmulator...`);
-                            emu = new GameBoyAdvanceEmulator();
-                            IodineGUI.Iodine = emu;
-                            if (typeof registerBlitterHandler === "function") registerBlitterHandler();
-                            if (typeof registerAudioHandler === "function") registerAudioHandler();
-                            if (typeof registerSaveHandlers === "function") registerSaveHandlers();
-                            if (typeof registerGUIEvents === "function") registerGUIEvents();
-                        }
-
-                        // Explicitly re-bind graphics frame handler to #emulator_target
-                        if (typeof registerBlitterHandler === "function") {
-                            registerBlitterHandler();
-                        } else if (typeof emu.attachGraphicsFrameHandler === "function" && IodineGUI.Blitter) {
-                            emu.attachGraphicsFrameHandler(IodineGUI.Blitter);
                         }
 
                         writeStatus(`Core ready (${emu.constructor.name})`);
@@ -488,16 +463,17 @@
 
                         emu.attachROM(new Uint8Array(romBuf));
                         restoreBackupSave(emu);
-                        emu.enableAudio();
 
-                        // Trigger #play button so GUIGlueCode runs its exact start sequence
-                        const playBtn = document.getElementById("play");
-                        if (playBtn) playBtn.click();
-
-                        if (!IodineGUI.coreTimerID && typeof initTimer === "function") {
-                            initTimer();
+                        if (typeof emu.setSpeed === "function") {
+                            emu.setSpeed(1);
                         }
-                        if (!IodineGUI.isPlaying) {
+
+                        // Start via #play button so GUIGlueCode runs its single clean start sequence
+                        const playBtn = document.getElementById("play");
+                        if (playBtn && !IodineGUI.isPlaying) {
+                            playBtn.click();
+                        } else if (!IodineGUI.isPlaying) {
+                            if (!IodineGUI.coreTimerID && typeof initTimer === "function") initTimer();
                             emu.play();
                         }
 
