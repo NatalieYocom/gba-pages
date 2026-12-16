@@ -6,14 +6,6 @@
         <meta name="viewport" content="width=160">
         <meta name="viewport" content="initial-scale=1, maximum-scale=1">
 
-        <!-- Force main-thread execution in localStorage before glue scripts read settings -->
-        <script>
-            try {
-                localStorage.setItem("toggleOffthreadCPU", "false");
-                localStorage.setItem("toggleOffthreadGraphics", "false");
-            } catch (e) {}
-        </script>
-
         <!-- Diagnostic Terminal Logger (Press '7' to toggle) -->
         <script>
             (function () {
@@ -70,25 +62,6 @@
                         }
                     }
 
-                    let cpuInfo = "no IOCore";
-                    try {
-                        const io = emu && (emu.IOCore || emu.core);
-                        if (io && io.cpu) {
-                            const pc = io.cpu.registers ? (io.cpu.registers[15] >>> 0).toString(16).padStart(8, "0") : "?";
-                            cpuInfo = `PC=0x${pc}, BIOS_OK=${!!io.BIOSFound}, ROM_OK=${!!io.ROMFound}`;
-                        }
-                    } catch (e) {
-                        cpuInfo = `err: ${e.message}`;
-                    }
-
-                    let audioState = "uninitialized";
-                    if (window.IodineGUI && IodineGUI.mixerInput && IodineGUI.mixerInput.mixer) {
-                        const srv = IodineGUI.mixerInput.mixer.audio;
-                        if (srv) {
-                            audioState = srv.audioContext ? `AudioContext=${srv.audioContext.state}` : "XAudioServer active";
-                        }
-                    }
-
                     const menu = document.getElementById("menu");
                     const barState = menu && !menu.classList.contains("ui-hidden") ? "visible" : "hidden";
                     const sramKey = window._gbaBootInfo.gameId ? `gba_sram_${window._gbaBootInfo.gameId}` : "";
@@ -101,11 +74,9 @@
                         `Core Instance      : ${emu ? emu.constructor.name : "NULL"}`,
                         `isPlaying          : ${window.IodineGUI ? IodineGUI.isPlaying : "n/a"}`,
                         `coreTimerID        : ${window.IodineGUI ? IodineGUI.coreTimerID : "n/a"}`,
-                        `CPU / IO State     : ${cpuInfo}`,
                         `BIOS               : ${window._gbaBootInfo.biosStatus}`,
                         `ROM                : ${window._gbaBootInfo.romStatus}`,
                         `Canvas Output      : ${nonBlackPixels}`,
-                        `Audio              : ${audioState}`,
                         `LocalStorage Save  : ${hasSave}`,
                         "======================================================================="
                     ].join("\n");
@@ -203,7 +174,7 @@
             })();
         </script>
 
-        <!--Required Scripts-->
+        <!--Required Scripts (Exact OG Order)-->
         <script src="IodineGBA/includes/TypedArrayShim.js"></script>
         <script src="IodineGBA/core/Cartridge.js"></script>
         <script src="IodineGBA/core/DMA.js"></script>
@@ -269,48 +240,16 @@
         <script src="user_scripts/XAudioJS/XAudioServer.js"></script>
         <link rel="stylesheet" href="user_css/main.css">
 
-        <!-- Force main-thread execution & unbind keys 6/7 from volume shortcuts before CoreGlueCode.onload -->
-        <script>
-            if (typeof IodineGUI !== "undefined") {
-                IodineGUI.defaults.toggleOffthreadGraphics = false;
-                IodineGUI.defaults.toggleOffthreadCPU = false;
-                IodineGUI.defaults.skipBoot = false;
-                IodineGUI.defaults.keyZonesControl[0] = 0;
-                IodineGUI.defaults.keyZonesControl[1] = 0;
-                window.registerIodineHandler = function () {
-                    IodineGUI.Iodine = new GameBoyAdvanceEmulator();
-                };
-            }
-        </script>
-
         <style>
-            html, body {
-                background: #000 !important;
-                margin: 0;
-                padding: 0;
-                overflow: hidden;
-            }
-            /* Menu bar hidden by default; toggled with key 6 */
             #menu.ui-hidden {
                 display: none !important;
             }
-            /* Keep menu bar floating cleanly on top when unhidden with key 6 */
             #menu:not(.ui-hidden) {
                 position: fixed !important;
                 top: 0;
                 left: 0;
                 width: 100%;
                 z-index: 10000 !important;
-            }
-            /* Full-viewport stage when bar is hidden */
-            #container, #main {
-                width: 100vw !important;
-                height: 100vh !important;
-                background: #000 !important;
-            }
-            #emulator_target {
-                image-rendering: pixelated;
-                image-rendering: crisp-edges;
             }
         </style>
     </head>
@@ -341,13 +280,13 @@
                                 <input type="checkbox" id="toggleDynamicSpeed"> Dynamic Speed
                             </li>
                             <li>
-                                <input type="checkbox" id="offthread-cpu"> CPU off-thread
+                                <input type="checkbox" id="offthread-cpu" checked="checked"> CPU off-thread
                             </li>
                             <li>
-                                <input type="checkbox" id="offthread-gpu"> GPU off-thread
+                                <input type="checkbox" id="offthread-gpu" checked="checked"> GPU off-thread
                             </li>
                             <li>
-                                <input type="checkbox" id="sound" checked="checked"> Sound
+                                <input type="checkbox" id="sound"> Sound
                             </li>
                             <li>
                                 GBA Bindings
@@ -486,92 +425,46 @@
             <span class="message" id="tempMessage"></span>
         </div>
 
-        <!-- Auto-load BIOS & Game from URL hash (#gameid) + SRAM Backup -->
+        <!-- Auto-feed BIOS & ROM through the exact OG file input handlers -->
         <script>
             (function () {
                 const gameId = decodeURIComponent(window.location.hash.substring(1)).trim();
                 window._gbaBootInfo.gameId = gameId;
 
-                function saveAll() {
-                    const emu = window.IodineGUI && IodineGUI.Iodine;
-                    if (!emu || !IodineGUI.isPlaying || !gameId) return;
-                    try {
-                        if (typeof exportSave === "function") exportSave();
-                        if (typeof emu.exportSave === "function") {
-                            const saveData = emu.exportSave();
-                            if (saveData && saveData.length > 0) {
-                                localStorage.setItem(`gba_sram_${gameId}`, JSON.stringify(Array.from(saveData)));
-                                writeStatus(`Auto-saved SRAM (${saveData.length} bytes)`);
-                            }
-                        }
-                    } catch (e) {
-                        writeStatus(`Save warning: ${e.message}`);
-                    }
+                function feedFileToInput(inputEl, arrayBuffer, filename) {
+                    const dt = new DataTransfer();
+                    dt.items.add(new File([arrayBuffer], filename, { type: "application/octet-stream" }));
+                    inputEl.files = dt.files;
+                    inputEl.dispatchEvent(new Event("change", { bubbles: true }));
                 }
-
-                function restoreBackupSave(emu) {
-                    if (!gameId) return;
-                    try {
-                        const raw = localStorage.getItem(`gba_sram_${gameId}`);
-                        if (raw && typeof emu.importSave === "function") {
-                            const arr = new Uint8Array(JSON.parse(raw));
-                            emu.importSave(arr);
-                            writeStatus(`Restored SRAM backup (${arr.length} bytes)`);
-                        } else {
-                            writeStatus("No existing SRAM backup in localStorage");
-                        }
-                    } catch (e) {
-                        writeStatus(`Restore warning: ${e.message}`);
-                    }
-                }
-
-                function unlockAudio() {
-                    const emu = window.IodineGUI && IodineGUI.Iodine;
-                    if (emu && typeof emu.enableAudio === "function") {
-                        try { emu.enableAudio(); } catch (e) {}
-                    }
-                    if (window.IodineGUI && IodineGUI.mixerInput && IodineGUI.mixerInput.mixer && IodineGUI.mixerInput.mixer.audio) {
-                        const ctx = IodineGUI.mixerInput.mixer.audio.audioContext;
-                        if (ctx && ctx.state === "suspended") {
-                            ctx.resume().then(() => writeStatus("AudioContext resumed")).catch(() => {});
-                        }
-                    }
-                    window.removeEventListener("keydown", unlockAudio);
-                    window.removeEventListener("pointerdown", unlockAudio);
-                }
-                window.addEventListener("keydown", unlockAudio);
-                window.addEventListener("pointerdown", unlockAudio);
 
                 window.addEventListener("load", () => {
+                    // Wait until CoreGlueCode's window.onload has finished initializing IodineGUI
                     setTimeout(async () => {
                         try {
-                            const emu = window.IodineGUI && IodineGUI.Iodine;
-                            if (!emu) {
-                                throw new Error("IodineGUI.Iodine was not initialized.");
-                            }
+                            const biosInput = document.getElementById("bios_load");
+                            const romInput = document.getElementById("rom_load");
 
-                            writeStatus(`Core ready (${emu.constructor.name})`);
-
-                            // 1. Auto-load BIOS from ./Binaries/gba_bios.bin
+                            // 1. Auto-load BIOS via OG #bios_load handler
                             try {
                                 const biosRes = await fetch("./Binaries/gba_bios.bin");
-                                if (biosRes.ok) {
+                                if (biosRes.ok && biosInput) {
                                     const biosBuf = await biosRes.arrayBuffer();
-                                    emu.attachBIOS(new Uint8Array(biosBuf));
+                                    feedFileToInput(biosInput, biosBuf, "gba_bios.bin");
                                     window._gbaBootInfo.biosStatus = `Loaded (${biosBuf.byteLength} bytes)`;
                                     writeStatus(`Loaded BIOS (${biosBuf.byteLength} bytes)`);
                                 } else {
                                     window._gbaBootInfo.biosStatus = `HTTP ${biosRes.status} (using HLE-BIOS)`;
-                                    writeStatus(`BIOS fetch HTTP ${biosRes.status}; using HLE BIOS`);
+                                    writeStatus(`BIOS HTTP ${biosRes.status}; using HLE BIOS`);
                                 }
                             } catch (e) {
-                                window._gbaBootInfo.biosStatus = `Error: ${e.message} (using HLE-BIOS)`;
-                                writeStatus(`BIOS fetch error (${e.message}); using HLE BIOS`);
+                                window._gbaBootInfo.biosStatus = `Error: ${e.message}`;
+                                writeStatus(`BIOS fetch error: ${e.message}`);
                             }
 
-                            // 2. Auto-load Game from ./Binaries/<gameId>.gba if URL hash is provided
+                            // 2. Auto-load Game via OG #rom_load handler if URL hash is set
                             if (!gameId) {
-                                writeStatus("No URL hash provided — press '6' to open menu and load a ROM manually.");
+                                writeStatus("No URL hash provided — press '6' to open menu bar.");
                                 return;
                             }
 
@@ -588,34 +481,22 @@
                             window._gbaBootInfo.romStatus = `Loaded (${(romBuf.byteLength / 1048576).toFixed(2)} MB)`;
                             writeStatus(`Loaded ROM (${(romBuf.byteLength / 1048576).toFixed(2)} MB)`);
 
-                            emu.attachROM(new Uint8Array(romBuf));
-                            restoreBackupSave(emu);
-
-                            if (typeof emu.setSpeed === "function") {
-                                emu.setSpeed(1);
+                            if (romInput) {
+                                feedFileToInput(romInput, romBuf, `${gameId}.gba`);
                             }
 
-                            // Trigger native Play button so GUIGlueCode starts timer & blitter cleanly
-                            const playBtn = document.getElementById("play");
-                            if (playBtn && !IodineGUI.isPlaying) {
-                                playBtn.click();
-                            } else if (!IodineGUI.isPlaying) {
-                                if (!IodineGUI.coreTimerID && typeof initTimer === "function") initTimer();
-                                emu.play();
-                            }
-
-                            writeStatus(`Playing! (isPlaying=${IodineGUI.isPlaying}, timerID=${IodineGUI.coreTimerID})`);
-
-                            setInterval(saveAll, 10000);
-                            document.addEventListener("visibilitychange", () => {
-                                if (document.visibilityState === "hidden") saveAll();
-                            });
-                            window.addEventListener("pagehide", saveAll);
-                            window.addEventListener("beforeunload", saveAll);
+                            // Click OG #play button after ROM finishes attaching
+                            setTimeout(() => {
+                                const playBtn = document.getElementById("play");
+                                if (playBtn && window.IodineGUI && !IodineGUI.isPlaying) {
+                                    playBtn.click();
+                                }
+                                writeStatus(`Started (isPlaying=${window.IodineGUI ? IodineGUI.isPlaying : "?"}, timerID=${window.IodineGUI ? IodineGUI.coreTimerID : "?"})`);
+                            }, 200);
                         } catch (err) {
                             writeErrorToScreen("BOOT ERROR", err.message + (err.stack ? "\n" + err.stack : ""));
                         }
-                    }, 150);
+                    }, 200);
                 });
             })();
         </script>
